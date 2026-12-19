@@ -4,12 +4,10 @@ from flask import Flask, request, jsonify, render_template_string
 
 app = Flask(__name__)
 
-# Render Environment Variables'tan alabilirsin; yoksa varsayılanı kullanır
 API_KEY = os.environ.get("HAPCIK_API_KEY", "hapcik-gizli-anahtar-2026")
 
-# Demo/Prototip bellek içi depolama
 events = []
-devices = {}  # {"HAPCIK-4829-1042": {"paired_at": "...", "last_seen": "..."}}
+devices = {}
 
 HTML_TEMPLATE = """
 <!DOCTYPE html>
@@ -17,146 +15,208 @@ HTML_TEMPLATE = """
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>HAPÇIK - Akıllı İlaç Takip</title>
+  <title>HAPÇIK Klinik Takip</title>
   <style>
-    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    :root {
+      --bg-dark: #07131f;
+      --panel: rgba(255, 255, 255, 0.94);
+      --glass: rgba(9, 24, 38, 0.72);
+      --border: rgba(148, 210, 235, 0.24);
+      --primary: #0284c7;
+      --primary-dark: #0369a1;
+      --teal: #0d9488;
+      --text: #0f172a;
+      --muted: #475569;
+    }
+    * { box-sizing: border-box; font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body {
       margin: 0;
       min-height: 100vh;
-      background: linear-gradient(160deg, #0f172a 0%, #1e293b 55%, #0f172a 100%);
       color: #f8fafc;
+      background-color: var(--bg-dark);
+      background-image:
+        linear-gradient(165deg, rgba(7, 19, 31, 0.86) 0%, rgba(11, 37, 58, 0.78) 55%, rgba(6, 26, 38, 0.92) 100%),
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 900'%3E%3Cdefs%3E%3CradialGradient id='g1' cx='22%25' cy='25%25' r='45%25'%3E%3Cstop offset='0%25' stop-color='%230ea5e9' stop-opacity='0.34'/%3E%3Cstop offset='100%25' stop-color='%2307131f' stop-opacity='0'/%3E%3C/radialGradient%3E%3CradialGradient id='g2' cx='82%25' cy='72%25' r='42%25'%3E%3Cstop offset='0%25' stop-color='%2314b8a6' stop-opacity='0.28'/%3E%3Cstop offset='100%25' stop-color='%2307131f' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='1200' height='900' fill='%2307131f'/%3E%3Crect width='1200' height='900' fill='url(%23g1)'/%3E%3Crect width='1200' height='900' fill='url(%23g2)'/%3E%3Cg fill='none' stroke='%237dd3fc' stroke-opacity='0.14' stroke-width='2'%3E%3Cpath d='M140 690c0-135 88-220 205-220s205 85 205 220'/%3E%3Ccircle cx='345' cy='310' r='92'/%3E%3Cpath d='M255 305c24 38 156 38 180 0'/%3E%3Cpath d='M275 470c0 125 45 215 125 215 70 0 115-52 115-128v-62'/%3E%3Ccircle cx='515' cy='485' r='22'/%3E%3Cpath d='M575 210h88v-88h56v88h88v56h-88v88h-56v-88h-88z'/%3E%3Cg transform='translate(840,210) rotate(32)'%3E%3Crect x='0' y='0' width='220' height='84' rx='42'/%3E%3Cline x1='110' y1='0' x2='110' y2='84'/%3E%3C/g%3E%3Cg transform='translate(790,520) rotate(-18)'%3E%3Crect x='0' y='0' width='180' height='68' rx='34'/%3E%3C/g%3E%3Ccircle cx='980' cy='670' r='54'/%3E%3C/g%3E%3C/svg%3E");
+      background-size: cover;
+      background-position: center;
+      background-attachment: fixed;
       display: flex;
       justify-content: center;
-      padding: 16px;
+      padding: 18px 14px;
     }
-    .app-shell { width: 100%; max-width: 440px; display: flex; flex-direction: column; justify-content: center; }
+    .app-shell { width: 100%; max-width: 450px; display: flex; flex-direction: column; justify-content: center; }
     .hidden { display: none !important; }
 
     /* Karşılama Ekranı */
     .hero-card {
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      backdrop-filter: blur(12px);
+      background: var(--glass);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(18px);
       border-radius: 28px;
-      padding: 40px 28px;
+      padding: 36px 26px;
       text-align: center;
-      box-shadow: 0 24px 60px rgba(0,0,0,0.35);
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.45);
     }
-    .logo-circle {
-      width: 78px;
-      height: 78px;
-      margin: 0 auto 20px auto;
+    .badge-top {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.6px;
+      text-transform: uppercase;
+      color: #7dd3fc;
+      background: rgba(14, 165, 233, 0.14);
+      border: 1px solid rgba(125, 211, 252, 0.28);
+      padding: 6px 12px;
+      border-radius: 999px;
+      margin-bottom: 18px;
+    }
+    .logo-box {
+      width: 82px;
+      height: 82px;
+      margin: 0 auto 18px auto;
       border-radius: 24px;
-      background: linear-gradient(135deg, #3b82f6, #06b6d4);
+      background: linear-gradient(135deg, #0284c7, #0d9488);
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 36px;
-      box-shadow: 0 12px 28px rgba(59,130,246,0.4);
+      box-shadow: 0 14px 32px rgba(2, 132, 199, 0.42);
     }
-    .hero-title { margin: 0 0 8px 0; font-size: 30px; font-weight: 800; letter-spacing: 0.5px; }
-    .hero-sub { margin: 0 0 28px 0; font-size: 14px; color: #cbd5e1; line-height: 1.5; }
-    .pill-tags { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-bottom: 32px; }
-    .pill-tag {
+    .hero-title { margin: 0 0 8px 0; font-size: 32px; font-weight: 800; letter-spacing: 0.4px; }
+    .hero-sub { margin: 0 0 22px 0; font-size: 14px; color: #cbd5e1; line-height: 1.55; }
+    .feature-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 28px;
+    }
+    .feature-item {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 14px;
+      padding: 10px 6px;
       font-size: 11px;
       font-weight: 600;
-      padding: 6px 12px;
-      border-radius: 999px;
-      background: rgba(59, 130, 246, 0.18);
-      color: #93c5fd;
-      border: 1px solid rgba(147, 197, 253, 0.25);
+      color: #e2e8f0;
     }
+    .feature-item span { display: block; font-size: 16px; margin-bottom: 4px; }
+
     .btn-primary {
       width: 100%;
       padding: 15px 18px;
       border: none;
       border-radius: 16px;
-      background: linear-gradient(135deg, #2563eb, #0ea5e9);
+      background: linear-gradient(135deg, var(--primary), var(--teal));
       color: #fff;
       font-size: 16px;
       font-weight: 700;
       cursor: pointer;
-      box-shadow: 0 10px 24px rgba(37, 99, 235, 0.4);
-      transition: transform 0.15s ease;
+      box-shadow: 0 12px 26px rgba(2, 132, 199, 0.38);
+      transition: transform 0.15s ease, filter 0.15s ease;
     }
+    .btn-primary:hover { filter: brightness(1.06); }
     .btn-primary:active { transform: scale(0.98); }
     .btn-ghost {
-      background: transparent;
-      border: 1px solid rgba(255,255,255,0.18);
-      color: #cbd5e1;
-      padding: 10px 14px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #e2e8f0;
+      padding: 9px 13px;
       border-radius: 12px;
-      font-size: 13px;
-      font-weight: 600;
+      font-size: 12px;
+      font-weight: 700;
       cursor: pointer;
     }
 
     /* Kod Giriş Ekranı */
     .login-card {
-      background: #ffffff;
-      color: #0f172a;
+      background: var(--panel);
+      color: var(--text);
       border-radius: 26px;
-      padding: 28px 24px;
-      box-shadow: 0 24px 60px rgba(0,0,0,0.35);
+      padding: 26px 24px;
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.45);
     }
-    .login-card h2 { margin: 8px 0 6px 0; font-size: 22px; }
-    .login-card p { margin: 0 0 20px 0; font-size: 13px; color: #64748b; line-height: 1.5; }
+    .login-card h2 { margin: 10px 0 6px 0; font-size: 22px; font-weight: 800; }
+    .login-card p { margin: 0 0 18px 0; font-size: 13px; color: var(--muted); line-height: 1.55; }
     .code-input {
       width: 100%;
-      padding: 14px 16px;
+      padding: 15px 16px;
       border: 2px solid #cbd5e1;
       border-radius: 14px;
       font-size: 17px;
-      font-weight: 700;
-      letter-spacing: 1px;
+      font-weight: 800;
+      letter-spacing: 1.2px;
       text-align: center;
       text-transform: uppercase;
+      color: var(--text);
+      background: #f8fafc;
       margin-bottom: 14px;
       outline: none;
     }
-    .code-input:focus { border-color: #2563eb; }
-    .error-msg { color: #dc2626; font-size: 13px; font-weight: 600; margin-top: 10px; min-height: 18px; text-align: center; }
+    .code-input:focus { border-color: var(--primary); background: #fff; }
+    .error-msg { color: #dc2626; font-size: 13px; font-weight: 700; margin-top: 10px; min-height: 18px; text-align: center; }
 
-    /* Panel (Dashboard) */
-    .dashboard { align-self: flex-start; width: 100%; color: #0f172a; }
+    /* Panel */
+    .dashboard { align-self: flex-start; width: 100%; color: var(--text); }
     .dash-header {
-      background: rgba(255,255,255,0.08);
-      border: 1px solid rgba(255,255,255,0.14);
+      background: var(--glass);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(16px);
       color: #fff;
-      border-radius: 20px;
+      border-radius: 22px;
       padding: 18px 20px;
-      margin-bottom: 16px;
+      margin-bottom: 12px;
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 10px;
     }
-    .dash-header h2 { margin: 0; font-size: 18px; }
-    .dash-header .sub { font-size: 12px; color: #93c5fd; margin-top: 2px; font-weight: 600; }
-    .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+    .dash-header h2 { margin: 0; font-size: 18px; font-weight: 800; }
+    .status-line { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #7dd3fc; margin-top: 4px; font-weight: 600; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .stat-box {
+      background: rgba(255, 255, 255, 0.92);
+      border-radius: 16px;
+      padding: 12px 10px;
+      text-align: center;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.18);
+    }
+    .stat-num { font-size: 20px; font-weight: 800; color: #0f172a; }
+    .stat-label { font-size: 11px; color: var(--muted); font-weight: 600; margin-top: 2px; }
+
+    .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
     .tab {
       flex: 1;
-      padding: 11px;
-      border: none;
-      border-radius: 12px;
-      background: rgba(255,255,255,0.12);
+      padding: 12px;
+      border: 1px solid rgba(255,255,255,0.16);
+      border-radius: 14px;
+      background: rgba(9, 24, 38, 0.72);
       color: #e2e8f0;
-      font-weight: 600;
-      font-size: 14px;
+      font-weight: 700;
+      font-size: 13px;
       cursor: pointer;
     }
-    .tab.active { background: #2563eb; color: #fff; }
+    .tab.active { background: linear-gradient(135deg, var(--primary), var(--teal)); color: #fff; border-color: transparent; }
+
     .panel-card {
-      background: #fff;
-      border-radius: 20px;
+      background: var(--panel);
+      border-radius: 22px;
       padding: 18px;
-      box-shadow: 0 12px 30px rgba(0,0,0,0.2);
+      box-shadow: 0 16px 38px rgba(0,0,0,0.28);
     }
-    .panel-card h3 { margin: 0 0 14px 0; font-size: 16px; color: #0f172a; }
+    .panel-card h3 { margin: 0 0 14px 0; font-size: 15px; font-weight: 800; color: #0f172a; }
     .event-item {
-      border-left: 4px solid #2563eb;
+      border-left: 4px solid var(--primary);
       background: #f8fafc;
-      padding: 12px;
-      border-radius: 0 12px 12px 0;
+      padding: 12px 14px;
+      border-radius: 0 14px 14px 0;
       margin-bottom: 10px;
     }
     .event-item.warn { border-left-color: #dc2626; background: #fef2f2; }
@@ -165,62 +225,83 @@ HTML_TEMPLATE = """
     .ok { background: #dcfce7; color: #166534; }
     .warn { background: #fee2e2; color: #991b1b; }
     .err { background: #fef3c7; color: #92400e; }
-    .muted { font-size: 12px; color: #64748b; margin-top: 4px; }
-    .empty { text-align: center; padding: 26px 10px; color: #64748b; font-size: 14px; }
+    .muted { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .empty { text-align: center; padding: 28px 12px; color: var(--muted); font-size: 13px; }
   </style>
 </head>
 <body>
   <div class="app-shell">
 
-    <!-- 1. ŞIK KARŞILAMA EKRANI -->
+    <!-- 1. KARŞILAMA EKRANI -->
     <div id="view-welcome" class="hero-card">
-      <div class="logo-circle">💊</div>
+      <div class="badge-top">Klinik Güvenlik &amp; NFC Doğrulama</div>
+      <div class="logo-box" aria-hidden="true">
+        <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M10.5 20.5 19 12a4.95 4.95 0 1 0-7-7l-8.5 8.5a4.95 4.95 0 1 0 7 7Z"/>
+          <path d="m8.5 8.5 7 7"/>
+        </svg>
+      </div>
       <h1 class="hero-title">HAPÇIK</h1>
       <p class="hero-sub">
-        NFC doğrulamalı, çift doz korumalı ve anlık yakın bildirimli akıllı ilaç takip sistemi.
+        Orijinal kutu koruyucu NFC doğrulama, çift doz kilidi ve hasta yakını anlık takip platformu.
       </p>
-      <div class="pill-tags">
-        <span class="pill-tag">NFC Doğrulama</span>
-        <span class="pill-tag">Çift Doz Kilidi</span>
-        <span class="pill-tag">Anlık Takip</span>
+      <div class="feature-grid">
+        <div class="feature-item"><span>🛡️</span>Çift Doz Kilidi</div>
+        <div class="feature-item"><span>📡</span>NFC UID</div>
+        <div class="feature-item"><span>🩺</span>Yakın Takibi</div>
       </div>
       <button class="btn-primary" onclick="openLogin()">Hasta Bağla</button>
     </div>
 
-    <!-- 2. HAPÇIK KODU İLE GİRİŞ EKRANI -->
+    <!-- 2. HAPÇIK KODU İLE GİRİŞ -->
     <div id="view-login" class="login-card hidden">
-      <button class="btn-ghost" style="color:#475569; border-color:#cbd5e1; margin-bottom:12px;" onclick="showView('welcome')">← Geri</button>
-      <h2>HAPÇIK Kodu ile Giriş</h2>
+      <button class="btn-ghost" style="color:#334155; border-color:#cbd5e1; background:#f1f5f9;" onclick="showView('welcome')">← Geri</button>
+      <h2>Hasta Kodu ile Giriş</h2>
       <p>
-        Cihaz ekranında görünen <strong>HAPCIK-XXXX-XXXX</strong> kodunu girerek hastayı hesabınıza bağlayın.
+        Cihaz ekranında veya etiket kartında yer alan <strong>HAPCIK-XXXX-XXXX</strong> kodunu girerek klinik takibi başlatın.
       </p>
       <input id="device-code-input" class="code-input" type="text" placeholder="HAPCIK-4829-1042" autocomplete="off">
-      <button class="btn-primary" onclick="connectDevice()">Bağlan ve Takibi Aç</button>
+      <button class="btn-primary" onclick="connectDevice()">Bağlan ve Paneli Aç</button>
       <div id="login-error" class="error-msg"></div>
     </div>
 
-    <!-- 3. HASTA & HASTA YAKINI PANELİ -->
+    <!-- 3. PANEL -->
     <div id="view-dashboard" class="dashboard hidden">
       <div class="dash-header">
         <div>
-          <h2>HAPÇIK Takip Paneli</h2>
-          <div class="sub" id="active-device-label">Cihaz: -</div>
+          <h2>HAPÇIK Klinik Panel</h2>
+          <div class="status-line"><span class="dot"></span><span id="active-device-label">Cihaz: -</span></div>
         </div>
         <button class="btn-ghost" onclick="logout()">Çıkış</button>
       </div>
 
+      <div class="stats-row">
+        <div class="stat-box">
+          <div class="stat-num" id="stat-total">0</div>
+          <div class="stat-label">Toplam Kayıt</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-num" id="stat-ok" style="color:#15803d;">0</div>
+          <div class="stat-label">Onaylı Doz</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-num" id="stat-warn" style="color:#b91c1c;">0</div>
+          <div class="stat-label">Çift Doz</div>
+        </div>
+      </div>
+
       <div class="tabs">
-        <button class="tab active" id="btn-tab-hasta" onclick="showTab('hasta')">Hasta</button>
-        <button class="tab" id="btn-tab-yakin" onclick="showTab('yakin')">Hasta Yakını</button>
+        <button class="tab active" id="btn-tab-hasta" onclick="showTab('hasta')">Hasta Kayıtları</button>
+        <button class="tab" id="btn-tab-yakin" onclick="showTab('yakin')">Yakın Bildirimleri</button>
       </div>
 
       <div id="tab-hasta" class="panel-card">
-        <h3>Bugünkü İlaç Kayıtları</h3>
+        <h3>Bugünkü İlaç Alım Geçmişi</h3>
         <div id="hasta-list"><div class="empty">Kayıtlar yükleniyor...</div></div>
       </div>
 
       <div id="tab-yakin" class="panel-card hidden">
-        <h3>Anlık Bildirimler & Uyarılar</h3>
+        <h3>Anlık Uyarı &amp; Bildirim Akışı</h3>
         <div id="yakin-list"><div class="empty">Bildirimler yükleniyor...</div></div>
       </div>
     </div>
@@ -281,7 +362,7 @@ HTML_TEMPLATE = """
     }
 
     function startDashboard() {
-      document.getElementById('active-device-label').textContent = 'Bağlı Cihaz: ' + activeDeviceId;
+      document.getElementById('active-device-label').textContent = activeDeviceId;
       showView('dashboard');
       loadEvents();
       if (pollTimer) clearInterval(pollTimer);
@@ -307,6 +388,14 @@ HTML_TEMPLATE = """
       try {
         const res = await fetch('/api/events?device_id=' + encodeURIComponent(activeDeviceId));
         const data = await res.json();
+
+        const total = data.length;
+        const okCount = data.filter(e => e.status === 'ALINDI').length;
+        const warnCount = data.filter(e => e.status === 'CIFT_DOZ_GIRISIMI').length;
+        document.getElementById('stat-total').textContent = total;
+        document.getElementById('stat-ok').textContent = okCount;
+        document.getElementById('stat-warn').textContent = warnCount;
+
         const hasta = document.getElementById('hasta-list');
         const yakin = document.getElementById('yakin-list');
 
@@ -333,7 +422,6 @@ HTML_TEMPLATE = """
       }
     }
 
-    // Sayfa yenilenirse kayıtlı kod varsa doğrudan paneli aç
     if (activeDeviceId) {
       startDashboard();
     } else {
@@ -381,7 +469,7 @@ def handle_events():
         "device_id": (data.get("device_id") or "HAPCIK-DEMO").strip().upper(),
         "uid": data.get("uid", ""),
         "medicine": data.get("medicine", "İlaç"),
-        "status": data.get("status", "ALINDI"),  # ALINDI | CIFT_DOZ_GIRISIMI | TANIMSIZ
+        "status": data.get("status", "ALINDI"),
         "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     }
     events.append(ev)
