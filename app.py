@@ -1,6 +1,6 @@
 import os
 from datetime import datetime
-from flask import Flask, request, jsonify, render_template_string
+from flask import Flask, request, jsonify, render_template_string, send_from_directory
 
 app = Flask(__name__)
 
@@ -32,7 +32,7 @@ HTML_TEMPLATE = """
     .bg-layer {
       position: fixed;
       inset: -24px;
-      background: url("/static/ilac.jpg") center center / cover no-repeat;
+      background: url("/ilac.jpg") center center / cover no-repeat;
       filter: blur(8px) saturate(1.08);
       transform: scale(1.06);
       z-index: 0;
@@ -445,6 +445,11 @@ HTML_TEMPLATE = """
 def index():
     return render_template_string(HTML_TEMPLATE)
 
+@app.route("/ilac.jpg")
+def serve_ilac_jpg():
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    return send_from_directory(base_dir, "ilac.jpg")
+
 @app.route("/api/health")
 def health():
     return jsonify({"status": "ok"})
@@ -475,11 +480,4 @@ def handle_events():
         "device_id": (data.get("device_id") or "HAPCIK-DEMO").strip().upper(),
         "uid": data.get("uid", ""),
         "medicine": data.get("medicine", "İlaç"),
-        "status": data.get("status", "ALINDI"),
-        "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    }
-    events.append(ev)
-    return jsonify({"ok": True, "event": ev}), 201
-
-if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)))
+        "status":
